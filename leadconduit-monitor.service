@@ -9,9 +9,8 @@ Group=www-data
 WorkingDirectory=/opt/leadconduit-monitor
 Environment=PATH=/opt/leadconduit-monitor/venv/bin
 Environment=FLASK_ENV=production
-Environment=SECRET_KEY=your-secret-key-here
-Environment=CHECK_INTERVAL=300
-ExecStart=/opt/leadconduit-monitor/venv/bin/gunicorn --bind 0.0.0.0:8000 --workers 2 wsgi:app
+EnvironmentFile=-/etc/watch-doggo.env
+ExecStart=/opt/leadconduit-monitor/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 8 wsgi:application
 ExecReload=/bin/kill -s HUP $MAINPID
 Restart=always
 RestartSec=10

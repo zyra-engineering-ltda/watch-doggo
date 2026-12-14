@@ -18,11 +18,13 @@ class ConfigManager:
         self._config = None
         self._last_modified = None
         
-    def load_config(self) -> Dict:
+    def load_config(self, strict: bool = False) -> Dict:
         """Load and validate configuration from JSON file."""
         try:
             if not os.path.exists(self.config_path):
                 logger.error(f"Configuration file not found: {self.config_path}")
+                if strict:
+                    raise FileNotFoundError(self.config_path)
                 return self._get_default_config()
             
             # Check if file has been modified
@@ -30,7 +32,7 @@ class ConfigManager:
             if self._config is not None and current_modified == self._last_modified:
                 return self._config
             
-            with open(self.config_path, 'r') as f:
+            with open(self.config_path, 'r', encoding='utf-8-sig') as f:
                 config = json.load(f)
             
             # Validate configuration
@@ -41,13 +43,23 @@ class ConfigManager:
                 return config
             else:
                 logger.error("Configuration validation failed, using previous or default config")
+                if strict:
+                    raise ValueError("configuration validation failed")
                 return self._config or self._get_default_config()
                 
         except json.JSONDecodeError as e:
             logger.error(f"Invalid JSON in configuration file: {e}")
+            if strict:
+                raise ValueError("invalid JSON") from e
+            return self._config or self._get_default_config()
+        except (FileNotFoundError, ValueError):
+            if strict:
+                raise
             return self._config or self._get_default_config()
         except Exception as e:
             logger.error(f"Error loading configuration: {e}")
+            if strict:
+                raise RuntimeError("unable to read configuration") from e
             return self._config or self._get_default_config()
     
     def _validate_config(self, config: Dict) -> bool:

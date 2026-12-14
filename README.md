@@ -34,7 +34,7 @@ The application comes pre-configured to monitor:
 
 ### Prerequisites
 
-- Python 3.7 or higher
+- Python 3.10 or higher
 - pip (Python package installer)
 
 ### Installation
@@ -45,7 +45,14 @@ The application comes pre-configured to monitor:
    cd watch-doggo
    ```
 
-2. **Run the startup script**
+2. **Configure the environment**
+   ```bash
+   cp .env.dist .env
+   ```
+   Set the paths and replace `SECRET_KEY` with a unique random value. VAPID
+   values are optional.
+
+3. **Run the startup script**
    
    **Linux/macOS:**
    ```bash
@@ -57,7 +64,7 @@ The application comes pre-configured to monitor:
    run.bat
    ```
 
-3. **Access the dashboard**
+4. **Access the dashboard**
    
    Open your web browser and navigate to: `http://127.0.0.1:5000`
 
@@ -85,7 +92,7 @@ If you prefer to set up manually:
 
 3. **Start the application**
    ```bash
-   python app.py
+   FLASK_ENV=development flask --app wsgi run
    ```
 
 ## Configuration
@@ -254,14 +261,36 @@ You can customize the application using environment variables:
 - `FLASK_DEBUG`: Enable debug mode (default: False)
 - `SERVICES_CONFIG_PATH`: Path to services.json file
 - `SECRET_KEY`: Flask secret key for sessions
+- `SERVICE_LOG_PATH`: Writable application log path
+- `STATUS_DB_PATH`: SQLite file for shared status snapshots
+- `STATUS_POLLER_LOCK_PATH`: Shared lock file for the single background poller
+- `SUBSCRIPTIONS_FILE`: Optional Web Push subscriptions file
 
 Example:
 ```bash
 export FLASK_HOST=0.0.0.0
 export FLASK_PORT=8080
 export FLASK_DEBUG=True
-python app.py
+FLASK_ENV=development flask --app wsgi run
 ```
+
+## Production Deployment
+
+The WSGI entry point is `wsgi:application`. Apache/mod_wsgi and Nginx/Gunicorn
+examples, UTF-8 environment setup, worker limits, and troubleshooting steps are
+in [the deployment guide](docs/deployment.md). Upgrade instructions are in
+[the migration guide](docs/migration.md).
+
+The monitor starts its poller during application initialization. A POSIX file
+lock elects one poller across WSGI processes, and SQLite shares the latest
+status snapshots. Keep each worker on the same host and point it at the same
+local `STATUS_DB_PATH` and `STATUS_POLLER_LOCK_PATH`; do not place SQLite WAL
+files on a network filesystem. One process with multiple request threads is
+the simplest deployment. The dashboard uses periodic REST requests; this
+version has no SSE endpoint or persistent incident history.
+
+The dashboard and health API report version `2.0.0`. Static template assets use
+versioned URLs, and the service worker does not cache dashboard or API responses.
 
 ## API Endpoints
 
@@ -307,14 +336,12 @@ service-status-monitor/
 ### Running Tests
 
 ```bash
-# Install test dependencies
-pip install pytest pytest-cov
+# Install runtime and test dependencies
+pip install -r requirements.txt
+pip install pytest
 
 # Run tests
-pytest
-
-# Run with coverage
-pytest --cov=app
+python -m pytest -q
 ```
 
 ## Troubleshooting

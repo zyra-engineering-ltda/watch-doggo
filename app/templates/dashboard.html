@@ -7,9 +7,13 @@
     <button id="refresh-btn" class="btn btn-outline-light btn-sm me-2">
         <i class="bi bi-arrow-clockwise me-1"></i>Refresh
     </button>
+    <button id="enable-notifications" class="btn btn-outline-light btn-sm me-2">
+        Enable notifications
+    </button>
     <span id="last-update" class="navbar-text text-light">
         Last updated: <span id="last-update-time">Loading...</span>
     </span>
+    <span id="notification-status" class="visually-hidden" aria-live="polite"></span>
 </div>
 {% endblock %}
 
@@ -134,5 +138,5 @@
 </script>
 
 <!-- Custom JS -->
-<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js', v=app_version) }}"></script>
 {% endblock %}
