@@ -23,15 +23,15 @@ function sendLocalNotification(title, body) {
   (async () => {
     if (!("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
+    if (!("serviceWorker" in navigator)) return;
 
-    // this should now resolve, because install/activate can't fail
     const reg = await navigator.serviceWorker.ready;
     await reg.showNotification(title, {
       body,
       icon: "/static/icons/icon-192.png",
       badge: "/static/icons/icon-192.png"
     });
-  })();
+  })().catch((error) => console.warn("Could not display notification", error));
 }
 
 

@@ -8,23 +8,19 @@
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href="{{ url_for('static', filename='img/favicon_io/apple-touch-icon.png') }}"
+      href="{{ url_for('static', filename='img/favicon_io/apple-touch-icon.png', v=app_version) }}"
     />
     <link
       rel="icon"
       type="image/png"
       sizes="32x32"
-      href="{{ url_for('static', filename='img/favicon_io/favicon-32x32.png') }}"
+      href="{{ url_for('static', filename='img/favicon_io/favicon-32x32.png', v=app_version) }}"
     />
     <link
       rel="icon"
       type="image/png"
       sizes="16x16"
-      href="{{ url_for('static', filename='img/favicon_io/favicon-16x16.png') }}"
-    />
-    <link
-      rel="manifest"
-      href="{{ url_for('static', filename='img/favicon_io/site.webmanifest') }}"
+      href="{{ url_for('static', filename='img/favicon_io/favicon-16x16.png', v=app_version) }}"
     />
     <!-- Bootstrap CSS -->
     <link
@@ -38,12 +34,12 @@
     />
     <!-- Custom CSS -->
     <link
-      href="{{ url_for('static', filename='css/dashboard.css') }}"
+      href="{{ url_for('static', filename='css/dashboard.css', v=app_version) }}"
       rel="stylesheet"
     />
     <link
       rel="manifest"
-      href="{{ url_for('static', filename='manifest.webmanifest') }}"
+      href="{{ url_for('static', filename='manifest.webmanifest', v=app_version) }}"
     />
     <meta name="theme-color" content="#0d6efd" />
 
@@ -55,13 +51,14 @@
       <div class="container-fluid">
         <span class="navbar-brand mb-0 h1">
           <img
-            src="{{ url_for('static', filename='img/watchdoggo-logo-1.png') }}"
+            src="{{ url_for('static', filename='img/watchdoggo-logo-1.png', v=app_version) }}"
             alt="WatchDoggo"
             height="36"
             class="me-2"
           />
           <span class="fw-bold">WatchDoggo</span>
           <i class="bi bi-activity me-2"></i>Service Status Monitor
+          <span class="badge bg-secondary ms-2">v{{ app_version }}</span>
         </span>
         {% block navbar_content %}{% endblock %}
       </div>
@@ -77,67 +74,77 @@
 
     <script>
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker
-          .register("{{ url_for('static', filename='service-worker.js') }}")
-          .then(() => console.log("SW registered"))
-          .catch(console.error);
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          registrations
+            .filter((registration) =>
+              new URL(registration.scope).pathname.endsWith("/static/"),
+            )
+            .forEach((registration) => registration.unregister());
+          return navigator.serviceWorker.register("/service-worker.js", {
+            updateViaCache: "none",
+          });
+        }).catch((error) =>
+          console.warn("Service worker registration failed", error),
+        );
       }
 
-      async function requestNotificationPermission() {
-        if (!("Notification" in window)) return;
-        const perm = await Notification.requestPermission();
-        console.log("Notification permission:", perm);
+      async function enableNotifications() {
+        const status = document.getElementById("notification-status");
+        try {
+          if (!("Notification" in window)) {
+            status.textContent = "Notifications are not supported by this browser.";
+            return;
+          }
+          const permission = await Notification.requestPermission();
+          if (permission !== "granted") {
+            status.textContent = "Notification permission was not granted.";
+            return;
+          }
+          if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+            status.textContent = "Browser notifications are enabled; push alerts are unavailable.";
+            return;
+          }
+
+          const keyResponse = await fetch("{{ url_for('main.vapid_public_key') }}");
+          const config = await keyResponse.json();
+          if (!keyResponse.ok || !config.enabled || !config.key) {
+            status.textContent = "Browser notifications are enabled; Web Push is not configured.";
+            return;
+          }
+
+          const registration = await navigator.serviceWorker.ready;
+          let subscription = await registration.pushManager.getSubscription();
+          if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(config.key),
+            });
+          }
+
+          const saveResponse = await fetch("{{ url_for('main.subscribe') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(subscription),
+          });
+          if (!saveResponse.ok) throw new Error("Could not save push subscription");
+          status.textContent = "Notifications enabled.";
+        } catch (error) {
+          console.warn("Could not enable notifications", error);
+          status.textContent = "Notifications could not be enabled.";
+        }
       }
 
-      requestNotificationPermission();
-
-      async function subscribeToPush() {
-        if (!("serviceWorker" in navigator)) return;
-        const reg = await navigator.serviceWorker.ready;
-
-        // get public key from backend
-        const resp = await fetch("/api/vapid-public-key");
-        const { key } = await resp.json();
-        const applicationServerKey = urlBase64ToUint8Array(key);
-
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey,
-        });
-
-        await fetch("/api/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(sub),
-        });
-
-        console.log("Push subscribed");
-      }
-
-      // helper
       function urlBase64ToUint8Array(base64String) {
         const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-        const base64 = (base64String + padding)
-          .replace(/-/g, "+")
-          .replace(/_/g, "/");
-
+        const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
         const rawData = window.atob(base64);
-        const outputArray = new Uint8Array(rawData.length);
-
-        for (let i = 0; i < rawData.length; ++i) {
-          outputArray[i] = rawData.charCodeAt(i);
-        }
-        return outputArray;
+        return Uint8Array.from(rawData, (character) => character.charCodeAt(0));
       }
 
-      subscribeToPush();
-
-        if ('serviceWorker' in navigator) {
-        navigator.serviceWorker
-            .register('/service-worker.js')
-            .then(() => console.log('SW registered'))
-            .catch(err => console.error('SW registration failed', err));
-        }
+      document.getElementById("enable-notifications")?.addEventListener(
+        "click",
+        enableNotifications,
+      );
     </script>
 
     {% block extra_js %}{% endblock %}

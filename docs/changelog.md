@@ -1,5 +1,14 @@
 # WatchDoggo — Release History
 
+## 2.0.0 - Deployment compatibility and cache fixes
+
+- Added portable UTF-8 WSGI initialization and a single-process Gunicorn example.
+- Added SQLite status snapshots and a process lock to keep one poller across
+  local WSGI workers.
+- Added versioned dashboard assets and corrected root-scoped service-worker delivery.
+- Removed stale cache-first behavior and made Web Push opt-in and safe when VAPID is unset.
+- Documented Apache/mod_wsgi and Nginx/Gunicorn deployment and migration.
+
 ### **v0.0.3** *(Latest)*
 **Date:** 2025-11-03
 **Type:** Enhancement Release

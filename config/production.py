@@ -2,7 +2,7 @@ import os
 
 class ProductionConfig:
     # Flask settings
-    SECRET_KEY = os.environ.get('SECRET_KEY') or 'your-production-secret-key-here'
+    SECRET_KEY = os.environ.get('SECRET_KEY')
     DEBUG = False
     TESTING = False
     
@@ -12,7 +12,7 @@ class ProductionConfig:
     
     # Logging
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
-    LOG_FILE = os.environ.get('LOG_FILE', '/var/log/leadconduit-monitor/app.log')
+    LOG_FILE = os.environ.get('LOG_FILE') or os.environ.get('SERVICE_LOG_PATH')
     
     # Security
     SESSION_COOKIE_SECURE = True

@@ -1,10 +1,11 @@
 """Flask routes for Service Status Monitor."""
 
-from flask import Blueprint, render_template, jsonify, current_app, request
+from flask import Blueprint, render_template, jsonify, current_app, request, send_from_directory
 import logging
 from datetime import datetime
 from app.webpush import add_subscription
 import os
+from urllib.parse import urlparse
 
 main = Blueprint('main', __name__)
 logger = logging.getLogger(__name__)
@@ -14,7 +15,11 @@ logger = logging.getLogger(__name__)
 def dashboard():
     """Main dashboard route."""
     timezone = os.getenv("TIMEZONE", "UTC")
-    return render_template('dashboard.html', timezone=timezone)
+    response = current_app.make_response(
+        render_template('dashboard.html', timezone=timezone)
+    )
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return response
 
 
 @main.route('/api/status')
@@ -218,7 +223,7 @@ def health_check():
             'timestamp': datetime.now().isoformat(),
             'services_configured': len(services),
             'services_monitored': len(statuses),
-            'version': '1.0.0'
+            'version': current_app.config["VERSION"]
         })
         
     except Exception as e:
@@ -232,22 +237,45 @@ def health_check():
 
 @main.route("/api/subscribe", methods=["POST"])
 def subscribe():
-    data = request.get_json()
-    if not data:
-        return jsonify({"error": "no data"}), 400
+    data = request.get_json(silent=True)
+    endpoint_url = data.get("endpoint") if isinstance(data, dict) else None
+    try:
+        endpoint = urlparse(endpoint_url) if isinstance(endpoint_url, str) else None
+    except ValueError:
+        endpoint = None
+    keys = data.get("keys") if isinstance(data, dict) else None
+    if (
+        not endpoint
+        or endpoint.scheme != "https"
+        or not endpoint.netloc
+        or endpoint.username
+        or endpoint.password
+        or not isinstance(keys, dict)
+        or not all(isinstance(keys.get(key), str) and keys[key] for key in ("p256dh", "auth"))
+    ):
+        return jsonify({"error": "invalid subscription"}), 400
 
-    add_subscription(data)
+    try:
+        add_subscription(data, current_app.config["SUBSCRIPTIONS_FILE"])
+    except OSError:
+        logger.exception("Unable to save push subscription")
+        return jsonify({"error": "unable to save subscription"}), 500
     return jsonify({"success": True})
 
 @main.route("/api/vapid-public-key")
 def vapid_public_key():
-    return jsonify({"key": os.environ.get("VAPID_PUBLIC_KEY", "")})
-
-from flask import send_from_directory
-
-from flask import send_from_directory
+    key = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+    return jsonify({"enabled": bool(key), "key": key})
 
 @main.route('/service-worker.js')
 def service_worker():
-    return send_from_directory('static', 'service-worker.js', mimetype='application/javascript')
+    response = send_from_directory(
+        current_app.static_folder,
+        'service-worker.js',
+        mimetype='application/javascript',
+        max_age=0,
+    )
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Service-Worker-Allowed"] = "/"
+    return response
 
